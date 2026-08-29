@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital GPS Speedometer Pro</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#080c14">
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+        
+        body { background: #080c14; color: #ffffff; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 15px; overflow-x: hidden; }
+
+        /* Top Header */
+        .top-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 900px; margin: 0 auto 10px auto; }
+        .title-box h1 { font-size: 16px; color: #38bdf8; text-transform: uppercase; letter-spacing: 2px; }
+        .status-badge { font-size: 10px; padding: 3px 8px; border-radius: 12px; background: #1e293b; color: #64748b; font-weight: bold; }
+        .status-badge.active { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+
+        /* Main App Layout */
+        .app-layout { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 900px; margin: 0 auto; flex: 1; gap: 20px; transition: all 0.3s ease; }
+
+        /* Digital Meter Center */
+        .digital-meter { background: #0f172a; border: 2px solid #1e293b; border-radius: 20px; padding: 30px 20px; text-align: center; width: 100%; max-width: 450px; box-shadow: 0 0 30px rgba(56, 189, 248, 0.1); position: relative; }
+        .speed-val { font-size: 100px; font-weight: 900; line-height: 0.9; color: #00f2fe; text-shadow: 0 0 20px rgba(0, 242, 254, 0.5); font-family: monospace, monospace; }
+        .speed-unit { font-size: 16px; font-weight: bold; color: #64748b; letter-spacing: 3px; margin-top: 10px; }
+
+        /* Stats Grid */
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 100%; max-width: 450px; }
+        .stat-card { background: #0f172a; border: 1px solid #1e293b; padding: 12px 15px; border-radius: 14px; }
+        .stat-label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+        .stat-number { font-size: 20px; font-weight: bold; color: #f8fafc; font-family: monospace; }
+        .stat-unit { font-size: 10px; color: #64748b; }
+
+        /* Controls Bottom */
+        .controls { display: flex; gap: 10px; width: 100%; max-width: 900px; margin: 15px auto 0 auto; }
+        button { flex: 1; padding: 14px; font-size: 12px; font-weight: bold; border-radius: 12px; border: none; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; transition: 0.2s ease; }
+        .btn-start { background: #0284c7; color: white; }
+        .btn-orient { background: #334155; color: #f8fafc; }
+        .btn-reset { background: #1e293b; color: #ef4444; }
+
+        /* Mod Landskap Manual / Auto Orientation */
+        body.landscape-mode .app-layout,
+        @media (orientation: landscape) {
+            .app-layout { flex-direction: row; justify-content: center; align-items: stretch; }
+            .digital-meter { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 50%; }
+            .stats-grid { flex: 1; grid-template-columns: repeat(2, 1fr); align-content: center; max-width: 50%; }
+            .speed-val { font-size: 120px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="title-box">
+            <h1>Digital Speedo</h1>
+        </div>
+        <div id="gpsStatus" class="status-badge">GPS TERHENTI</div>
+    </div>
+
+    <div class="app-layout">
+        <!-- Digital Speedometer Display -->
+        <div class="digital-meter">
+            <div class="speed-val" id="speedDisplay">00</div>
+            <div class="speed-unit">KM/H</div>
+        </div>
+
+        <!-- Metric Grid -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Duration (Masa)</div>
+                <div class="stat-number" id="durationDisplay">00:00:00</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Distance (Jarak)</div>
+                <div class="stat-number"><span id="distanceDisplay">0.00</span> <span class="stat-unit">km</span></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Avg Speed (Purata)</div>
+                <div class="stat-number"><span id="avgSpeedDisplay">0.0</span> <span class="stat-unit">km/h</span></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Max Speed (Maks)</div>
+                <div class="stat-number"><span id="maxSpeedDisplay">0.0</span> <span class="stat-unit">km/h</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="toggleBtn" class="btn-start" onclick="toggleGPS()">Mula GPS</button>
+        <button class="btn-orient" onclick="toggleOrientation()">Ubah Skrin</button>
+        <button class="btn-reset" onclick="resetAll()">Reset</button>
+    </div>
+
+<script>
+let watchId = null;
+let isTracking = false;
+
+// Data Variabel
+let totalDistance = 0; // kilometer
+let maxSpeed = 0; // km/h
+let totalSeconds = 0;
+let timerInterval = null;
+let lastLat = null;
+let lastLon = null;
+
+// 1. Kawalan GPS & Pemantauan
+function toggleGPS() {
+    if (!isTracking) {
+        startTracking();
+    } else {
+        stopTracking();
+    }
+}
+
+function startTracking() {
+    if ('geolocation' in navigator) {
+        watchId = navigator.geolocation.watchPosition(updatePosition, handleError, {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 5000
+        });
+
+        isTracking = true;
+        timerInterval = setInterval(updateTimer, 1000);
+
+        document.getElementById('toggleBtn').innerText = 'Hentikan';
+        document.getElementById('toggleBtn').style.background = '#ef4444';
+        document.getElementById('gpsStatus').innerText = 'GPS AKTIF';
+        document.getElementById('gpsStatus').classList.add('active');
+    } else {
+        alert('GPS Geolocation tidak disokong oleh pelayar web anda.');
+    }
+}
+
+function stopTracking() {
+    if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+    clearInterval(timerInterval);
+    isTracking = false;
+    lastLat = null;
+    lastLon = null;
+
+    document.getElementById('toggleBtn').innerText = 'Mula GPS';
+    document.getElementById('toggleBtn').style.background = '#0284c7';
+    document.getElementById('gpsStatus').innerText = 'GPS TERHENTI';
+    document.getElementById('gpsStatus').classList.remove('active');
+    document.getElementById('speedDisplay').innerText = '00';
+}
+
+// 2. Pengemaskinian Kelajuan & Jarak
+function updatePosition(position) {
+    const lat = position.coords.latitude;
+    const lon = position.coords.longitude;
+    const speedMs = position.coords.speed; // meters per second
+    
+    // Convert m/s ke km/h
+    let currentSpeed = (speedMs && speedMs > 0) ? (speedMs * 3.6) : 0;
+    
+    // Papar Kelajuan Semasa
+    let formattedSpeed = Math.round(currentSpeed);
+    document.getElementById('speedDisplay').innerText = formattedSpeed < 10 ? '0' + formattedSpeed : formattedSpeed;
+
+    // Kira Kelajuan Maksimum
+    if (currentSpeed > maxSpeed) {
+        maxSpeed = currentSpeed;
+        document.getElementById('maxSpeedDisplay').innerText = maxSpeed.toFixed(1);
+    }
+
+    // Kira Jarak Perjalanan (Haversine Formula) jika GPS bergerak
+    if (lastLat !== null && lastLon !== null) {
+        let dist = calculateHaversineDistance(lastLat, lastLon, lat, lon);
+        // Tapis sebarang 'noise' / bacaan lompatan palsu dari GPS (< 3m)
+        if (dist > 0.003 && position.coords.accuracy < 30) {
+            totalDistance += dist;
+            document.getElementById('distanceDisplay').innerText = totalDistance.toFixed(2);
+        }
+    }
+
+    lastLat = lat;
+    lastLon = lon;
+}
+
+// Formula Haversine (Kira jarak koordinat GPS dalam km)
+function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // Jejari bumi (km)
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+}
+
+// 3. Masa & Purata Kelajuan
+function updateTimer() {
+    totalSeconds++;
+    
+    let hrs = Math.floor(totalSeconds / 3600);
+    let mins = Math.floor((totalSeconds % 3600) / 60);
+    let secs = totalSeconds % 60;
+    
+    document.getElementById('durationDisplay').innerText = 
+        `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    // Purata Kelajuan (Distance / Time in Hours)
+    if (totalSeconds > 0 && totalDistance > 0) {
+        let hoursPassed = totalSeconds / 3600;
+        let avgSpeed = totalDistance / hoursPassed;
+        document.getElementById('avgSpeedDisplay').innerText = avgSpeed.toFixed(1);
+    }
+}
+
+// 4. Togol Orientasi Skrin (Landskap / Potret)
+function toggleOrientation() {
+    document.body.classList.toggle('landscape-mode');
+}
+
+// 5. Reset Data
+function resetAll() {
+    totalDistance = 0;
+    maxSpeed = 0;
+    totalSeconds = 0;
+    lastLat = null;
+    lastLon = null;
+
+    document.getElementById('speedDisplay').innerText = '00';
+    document.getElementById('durationDisplay').innerText = '00:00:00';
+    document.getElementById('distanceDisplay').innerText = '0.00';
+    document.getElementById('avgSpeedDisplay').innerText = '0.0';
+    document.getElementById('maxSpeedDisplay').innerText = '0.0';
+}
+
+function handleError(err) {
+    document.getElementById('gpsStatus').innerText = 'MENCARI GPS...';
+}
+
+// Register PWA Service Worker
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+}
+</script>
+
+</body>
+</html>
