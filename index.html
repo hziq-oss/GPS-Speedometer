@@ -5,42 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Digital GPS Speedometer Pro</title>
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#080c14">
+    <meta name="theme-color" content="#05160a">
     <style>
         * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
         
-        body { background: #080c14; color: #ffffff; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 15px; overflow-x: hidden; }
+        body { background: #05160a; color: #ffffff; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 15px; overflow-x: hidden; }
 
         /* Top Header */
         .top-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 900px; margin: 0 auto 10px auto; }
-        .title-box h1 { font-size: 16px; color: #38bdf8; text-transform: uppercase; letter-spacing: 2px; }
-        .status-badge { font-size: 10px; padding: 3px 8px; border-radius: 12px; background: #1e293b; color: #64748b; font-weight: bold; }
-        .status-badge.active { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+        .title-box h1 { font-size: 16px; color: #4ade80; text-transform: uppercase; letter-spacing: 2px; }
+        .status-badge { font-size: 10px; padding: 3px 8px; border-radius: 12px; background: #064e3b; color: #6ee7b7; font-weight: bold; }
+        .status-badge.active { background: rgba(34, 197, 94, 0.2); color: #22c55e; border: 1px solid rgba(34, 197, 94, 0.4); }
 
         /* Main App Layout */
         .app-layout { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 900px; margin: 0 auto; flex: 1; gap: 20px; transition: all 0.3s ease; }
 
         /* Digital Meter Center */
-        .digital-meter { background: #0f172a; border: 2px solid #1e293b; border-radius: 20px; padding: 30px 20px; text-align: center; width: 100%; max-width: 450px; box-shadow: 0 0 30px rgba(56, 189, 248, 0.1); position: relative; }
-        .speed-val { font-size: 100px; font-weight: 900; line-height: 0.9; color: #00f2fe; text-shadow: 0 0 20px rgba(0, 242, 254, 0.5); font-family: monospace, monospace; }
-        .speed-unit { font-size: 16px; font-weight: bold; color: #64748b; letter-spacing: 3px; margin-top: 10px; }
+        .digital-meter { background: #022c22; border: 2px solid #065f46; border-radius: 20px; padding: 30px 20px; text-align: center; width: 100%; max-width: 450px; box-shadow: 0 0 30px rgba(34, 197, 94, 0.15); position: relative; }
+        .speed-val { font-size: 100px; font-weight: 900; line-height: 0.9; color: #4ade80; text-shadow: 0 0 20px rgba(74, 222, 128, 0.5); font-family: monospace, monospace; }
+        .speed-unit { font-size: 16px; font-weight: bold; color: #059669; letter-spacing: 3px; margin-top: 10px; }
 
         /* Stats Grid */
         .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 100%; max-width: 450px; }
-        .stat-card { background: #0f172a; border: 1px solid #1e293b; padding: 12px 15px; border-radius: 14px; }
-        .stat-label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
-        .stat-number { font-size: 20px; font-weight: bold; color: #f8fafc; font-family: monospace; }
-        .stat-unit { font-size: 10px; color: #64748b; }
+        .stat-card { background: #022c22; border: 1px solid #065f46; padding: 12px 15px; border-radius: 14px; }
+        .stat-label { font-size: 10px; color: #059669; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; font-weight: 600; }
+        .stat-number { font-size: 20px; font-weight: bold; color: #f0fdf4; font-family: monospace; }
+        .stat-unit { font-size: 10px; color: #059669; }
 
         /* Controls Bottom */
         .controls { display: flex; gap: 10px; width: 100%; max-width: 900px; margin: 15px auto 0 auto; }
         button { flex: 1; padding: 14px; font-size: 12px; font-weight: bold; border-radius: 12px; border: none; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; transition: 0.2s ease; }
-        .btn-start { background: #0284c7; color: white; }
-        .btn-orient { background: #334155; color: #f8fafc; }
-        .btn-reset { background: #1e293b; color: #ef4444; }
+        .btn-start { background: #16a34a; color: white; }
+        .btn-start:hover { background: #15803d; }
+        .btn-reset { background: #064e3b; color: #fca5a5; }
+        .btn-reset:hover { background: #022c22; }
 
-        /* Mod Landskap Manual / Auto Orientation */
-        body.landscape-mode .app-layout,
+        /* Mod Landskap Automatik (Mengikut Putaran Skrin Telefon) */
         @media (orientation: landscape) {
             .app-layout { flex-direction: row; justify-content: center; align-items: stretch; }
             .digital-meter { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 50%; }
@@ -88,23 +88,44 @@
 
     <div class="controls">
         <button id="toggleBtn" class="btn-start" onclick="toggleGPS()">Mula GPS</button>
-        <button class="btn-orient" onclick="toggleOrientation()">Ubah Skrin</button>
         <button class="btn-reset" onclick="resetAll()">Reset</button>
     </div>
 
 <script>
 let watchId = null;
 let isTracking = false;
+let wakeLock = null;
 
-// Data Variabel
-let totalDistance = 0; // kilometer
-let maxSpeed = 0; // km/h
+let totalDistance = 0; 
+let maxSpeed = 0; 
 let totalSeconds = 0;
 let timerInterval = null;
 let lastLat = null;
 let lastLon = null;
 
-// 1. Kawalan GPS & Pemantauan
+async function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+        try {
+            wakeLock = await navigator.wakeLock.request('screen');
+        } catch (err) {
+            console.error(`${err.name}, ${err.message}`);
+        }
+    }
+}
+
+async function releaseWakeLock() {
+    if (wakeLock !== null) {
+        await wakeLock.release();
+        wakeLock = null;
+    }
+}
+
+document.addEventListener('visibilitychange', async () => {
+    if (wakeLock !== null && document.visibilityState === 'visible' && isTracking) {
+        await requestWakeLock();
+    }
+});
+
 function toggleGPS() {
     if (!isTracking) {
         startTracking();
@@ -113,8 +134,10 @@ function toggleGPS() {
     }
 }
 
-function startTracking() {
+async function startTracking() {
     if ('geolocation' in navigator) {
+        await requestWakeLock();
+
         watchId = navigator.geolocation.watchPosition(updatePosition, handleError, {
             enableHighAccuracy: true,
             maximumAge: 0,
@@ -125,7 +148,7 @@ function startTracking() {
         timerInterval = setInterval(updateTimer, 1000);
 
         document.getElementById('toggleBtn').innerText = 'Hentikan';
-        document.getElementById('toggleBtn').style.background = '#ef4444';
+        document.getElementById('toggleBtn').style.background = '#dc2626';
         document.getElementById('gpsStatus').innerText = 'GPS AKTIF';
         document.getElementById('gpsStatus').classList.add('active');
     } else {
@@ -133,7 +156,7 @@ function startTracking() {
     }
 }
 
-function stopTracking() {
+async function stopTracking() {
     if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
@@ -143,36 +166,32 @@ function stopTracking() {
     lastLat = null;
     lastLon = null;
 
+    await releaseWakeLock();
+
     document.getElementById('toggleBtn').innerText = 'Mula GPS';
-    document.getElementById('toggleBtn').style.background = '#0284c7';
+    document.getElementById('toggleBtn').style.background = '#16a34a';
     document.getElementById('gpsStatus').innerText = 'GPS TERHENTI';
     document.getElementById('gpsStatus').classList.remove('active');
     document.getElementById('speedDisplay').innerText = '00';
 }
 
-// 2. Pengemaskinian Kelajuan & Jarak
 function updatePosition(position) {
     const lat = position.coords.latitude;
     const lon = position.coords.longitude;
-    const speedMs = position.coords.speed; // meters per second
+    const speedMs = position.coords.speed;
     
-    // Convert m/s ke km/h
     let currentSpeed = (speedMs && speedMs > 0) ? (speedMs * 3.6) : 0;
     
-    // Papar Kelajuan Semasa
     let formattedSpeed = Math.round(currentSpeed);
     document.getElementById('speedDisplay').innerText = formattedSpeed < 10 ? '0' + formattedSpeed : formattedSpeed;
 
-    // Kira Kelajuan Maksimum
     if (currentSpeed > maxSpeed) {
         maxSpeed = currentSpeed;
         document.getElementById('maxSpeedDisplay').innerText = maxSpeed.toFixed(1);
     }
 
-    // Kira Jarak Perjalanan (Haversine Formula) jika GPS bergerak
     if (lastLat !== null && lastLon !== null) {
         let dist = calculateHaversineDistance(lastLat, lastLon, lat, lon);
-        // Tapis sebarang 'noise' / bacaan lompatan palsu dari GPS (< 3m)
         if (dist > 0.003 && position.coords.accuracy < 30) {
             totalDistance += dist;
             document.getElementById('distanceDisplay').innerText = totalDistance.toFixed(2);
@@ -183,9 +202,8 @@ function updatePosition(position) {
     lastLon = lon;
 }
 
-// Formula Haversine (Kira jarak koordinat GPS dalam km)
 function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
-    const R = 6371; // Jejari bumi (km)
+    const R = 6371; 
     const dLat = (lat2 - lat1) * Math.PI / 180;
     const dLon = (lon2 - lon1) * Math.PI / 180;
     const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
@@ -195,7 +213,6 @@ function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
     return R * c;
 }
 
-// 3. Masa & Purata Kelajuan
 function updateTimer() {
     totalSeconds++;
     
@@ -206,7 +223,6 @@ function updateTimer() {
     document.getElementById('durationDisplay').innerText = 
         `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
-    // Purata Kelajuan (Distance / Time in Hours)
     if (totalSeconds > 0 && totalDistance > 0) {
         let hoursPassed = totalSeconds / 3600;
         let avgSpeed = totalDistance / hoursPassed;
@@ -214,12 +230,6 @@ function updateTimer() {
     }
 }
 
-// 4. Togol Orientasi Skrin (Landskap / Potret)
-function toggleOrientation() {
-    document.body.classList.toggle('landscape-mode');
-}
-
-// 5. Reset Data
 function resetAll() {
     totalDistance = 0;
     maxSpeed = 0;
@@ -238,7 +248,6 @@ function handleError(err) {
     document.getElementById('gpsStatus').innerText = 'MENCARI GPS...';
 }
 
-// Register PWA Service Worker
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js');
 }
